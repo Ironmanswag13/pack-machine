@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card Pack Machine</title>
+<meta name="claude:search" content="A bubbly, kid-friendly vending machine of Pokémon card packs. Tap a booster pack to see the 15 most valuable cards from that set, ranked by TCGplayer market price with real card pictures. Looks like a bright toy vending machine with packs on coils, one machine per year.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#22314f; --muted:#6b7a99; --sky1:#bfe6ff; --sky2:#e9e2ff;
+    --machine:#ff5a6e; --machine-dark:#d93a52; --glass:#eaf7ff;
+    --yellow:#ffd23f; --blue:#4d8bff; --white:#fff;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:Fredoka, ui-rounded, "Segoe UI", system-ui, sans-serif; color:var(--ink);
+    background:linear-gradient(160deg,var(--sky1),var(--sky2)); min-height:100vh; overflow-x:hidden;
+  }
+  /* floating background bubbles */
+  .bubbles{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+  .bubbles span{position:absolute;bottom:-80px;border-radius:50%;background:rgba(255,255,255,.55);animation:rise linear infinite}
+  @keyframes rise{to{transform:translateY(-120vh)}}
+
+  header{position:relative;z-index:2;text-align:center;padding:26px 16px 8px}
+  header h1{margin:0;font-size:clamp(30px,5vw,48px);font-weight:700;color:var(--white);
+    text-shadow:0 4px 0 var(--machine-dark),0 8px 18px rgba(0,0,0,.15);letter-spacing:1px}
+  header p{margin:6px 0 16px;color:var(--muted);font-size:18px}
+  .toolbar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;align-items:center}
+  .pill{font:inherit;font-size:17px;border:none;border-radius:999px;padding:12px 20px;background:var(--white);color:var(--ink);
+    box-shadow:0 4px 0 #c9d3ea,0 6px 16px rgba(0,0,0,.08);transition:transform .1s}
+  input.pill{width:min(420px,90vw);outline:none}
+  input.pill:focus{box-shadow:0 4px 0 var(--blue),0 6px 16px rgba(0,0,0,.08)}
+  button.pill{cursor:pointer;font-weight:600}
+  button.pill:hover{transform:translateY(-2px)}
+  button.pill:active{transform:translateY(2px);box-shadow:0 1px 0 #c9d3ea}
+  button.go{background:var(--yellow);box-shadow:0 4px 0 #d9a800,0 6px 16px rgba(0,0,0,.1)}
+
+  main{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:16px 16px 60px}
+  .status{text-align:center;font-size:22px;padding:50px 10px;color:var(--muted)}
+  .status .spin{display:inline-block;font-size:44px;animation:bounce .8s ease-in-out infinite alternate}
+  @keyframes bounce{to{transform:translateY(-14px) rotate(12deg)}}
+  .err{color:var(--machine-dark)}
+  .demo{max-width:700px;margin:6px auto 0;background:var(--white);border-radius:999px;padding:8px 18px;text-align:center;font-size:15px;box-shadow:0 3px 0 #c9d3ea}
+  .logo-text{color:#fff;font-weight:700;font-size:19px;line-height:1.1;text-align:center;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+  .hero .logo-text{color:var(--ink);text-shadow:none;font-size:26px}
+  .ph{width:100%;aspect-ratio:63/88;border-radius:14px;background:linear-gradient(150deg,var(--c1),var(--c2));display:grid;place-items:center;
+    border:8px solid #ffe27a;color:#fff;font-weight:700;font-size:22px;text-align:center;padding:10px;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+  /* ---------- vending machine ---------- */
+  .machine{margin:34px auto;background:linear-gradient(180deg,var(--machine),var(--machine-dark));
+    border-radius:34px;padding:18px;box-shadow:0 14px 0 #b02a40,0 24px 40px rgba(0,0,0,.18);position:relative}
+  .machine-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 10px 16px}
+  .marquee{background:var(--white);border-radius:999px;padding:8px 22px;font-size:22px;font-weight:700;
+    box-shadow:inset 0 -4px 0 #e1e7f5}
+  .lights{display:flex;gap:8px}
+  .lights i{width:14px;height:14px;border-radius:50%;background:var(--yellow);box-shadow:0 0 10px var(--yellow);animation:blink 1.4s infinite}
+  .lights i:nth-child(2){animation-delay:.3s}.lights i:nth-child(3){animation-delay:.6s}
+  @keyframes blink{50%{opacity:.35}}
+  .machine-body{display:flex;gap:16px}
+  .glass{flex:1;background:var(--glass);border-radius:24px;padding:18px 14px 10px;position:relative;overflow:hidden;
+    box-shadow:inset 0 0 0 6px rgba(255,255,255,.7),inset 0 10px 30px rgba(77,139,255,.15)}
+  .glass::after{content:"";position:absolute;top:-40%;left:-20%;width:30%;height:180%;background:rgba(255,255,255,.45);transform:rotate(18deg);pointer-events:none}
+  .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:22px 14px}
+  .side{width:110px;display:flex;flex-direction:column;gap:12px;align-items:center}
+  .coin{width:100%;background:#2b3550;color:#9effc0;border-radius:14px;padding:10px;text-align:center;font-size:15px;font-family:monospace}
+  .slot{width:70px;height:12px;border-radius:999px;background:#2b3550;box-shadow:inset 0 3px 0 #000}
+  .side .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .side .btns b{width:34px;height:34px;border-radius:50%;background:var(--white);display:grid;place-items:center;font-size:14px;box-shadow:0 3px 0 #c9d3ea}
+  .tray{margin:16px auto 0;width:60%;height:46px;background:#2b3550;border-radius:0 0 22px 22px;box-shadow:inset 0 8px 0 #000}
+  @media (max-width:640px){.side{display:none}}
+
+  /* ---------- booster pack ---------- */
+  .spot{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;border:none;background:none;font:inherit;color:inherit;padding:0}
+  .pack{width:120px;height:178px;position:relative;border-radius:8px;
+    background:linear-gradient(150deg,var(--c1),var(--c2));
+    box-shadow:0 8px 14px rgba(0,0,0,.18);transition:transform .18s;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px 8px;overflow:hidden}
+  /* crimped top and bottom edges */
+  .pack::before,.pack::after{content:"";position:absolute;left:0;right:0;height:12px;
+    background:repeating-linear-gradient(90deg,rgba(255,255,255,.55) 0 4px,rgba(0,0,0,.08) 4px 8px)}
+  .pack::before{top:0}.pack::after{bottom:0}
+  .pack .shine{position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.65) 45%,transparent 60%);
+    transform:translateX(-120%);transition:transform .6s}
+  .spot .real{width:130px;height:190px;object-fit:contain;filter:drop-shadow(0 8px 10px rgba(0,0,0,.25));transition:transform .18s}
+  .spot:hover .real{transform:translateY(-8px) rotate(-3deg) scale(1.05)}
+  .spot.dropping .real{animation:drop .55s ease-in forwards}
+  .realwrap{position:relative;overflow:hidden;border-radius:8px;display:grid;place-items:center}
+  .realwrap .burst{position:absolute;top:14px;right:-26px;transform:rotate(35deg);background:var(--yellow);font-size:10px;font-weight:700;padding:2px 26px;z-index:2}
+  .realwrap .burst.soon{background:var(--blue);color:#fff}
+  .soon{background:var(--blue);color:#fff}
+  .packprice{font-size:12px;color:var(--muted)}
+  .hero .packimg{height:150px;object-fit:contain;filter:drop-shadow(0 6px 8px rgba(0,0,0,.2))}
+  .setup{max-width:640px;margin:20px auto;background:#fff;border-radius:28px;padding:22px 26px;box-shadow:0 7px 0 #c9d3ea}
+  .setup h2{margin-top:0}.setup ol{padding-left:22px;font-size:17px}.setup li{margin:8px 0}
+  .setup code{background:#eef2fb;border-radius:8px;padding:2px 8px}
+  .pack .logo{max-width:100px;max-height:62px;object-fit:contain;filter:drop-shadow(0 3px 2px rgba(0,0,0,.35))}
+  .pack .sym{height:22px;background:rgba(255,255,255,.85);border-radius:999px;padding:3px 8px}
+  .pack .burst{position:absolute;top:16px;right:-24px;transform:rotate(35deg);background:var(--yellow);font-size:10px;font-weight:700;padding:2px 26px}
+  .spot:hover .pack{transform:translateY(-8px) rotate(-3deg) scale(1.04)}
+  .spot:hover .pack .shine{transform:translateX(120%)}
+  .spot:focus-visible .pack{outline:4px solid var(--blue);outline-offset:4px}
+  .coil{width:110px;height:12px;border-radius:6px;background:repeating-linear-gradient(90deg,#9aa7c2 0 3px,#dfe6f3 3px 9px);box-shadow:0 2px 0 #7c88a3}
+  .tag{background:var(--white);border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;max-width:140px;text-align:center;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 0 #c9d3ea}
+  .tag em{font-style:normal;color:var(--blue);margin-right:4px}
+  .spot.dropping .pack{animation:drop .55s ease-in forwards}
+  @keyframes drop{20%{transform:translateY(-10px) rotate(-6deg)}100%{transform:translateY(260px) rotate(14deg);opacity:0}}
+
+  /* ---------- card results ---------- */
+  .top-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:10px 0 20px}
+  .hero{background:var(--white);border-radius:30px;padding:20px 24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;
+    box-shadow:0 8px 0 #c9d3ea,0 14px 30px rgba(0,0,0,.08)}
+  .hero img{height:84px;max-width:240px;object-fit:contain}
+  .hero h2{margin:0;font-size:30px}
+  .hero .sub{color:var(--muted);font-size:16px}
+  .total{margin-left:auto;background:var(--yellow);border-radius:22px;padding:10px 18px;text-align:center;box-shadow:0 5px 0 #d9a800}
+  .total small{display:block;font-size:13px}
+  .total b{font-size:26px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:22px;margin-top:26px}
+  .card{background:var(--white);border-radius:26px;padding:12px 12px 16px;position:relative;
+    box-shadow:0 7px 0 #c9d3ea,0 12px 24px rgba(0,0,0,.08);
+    opacity:0;transform:scale(.6) translateY(30px);animation:pop .45s cubic-bezier(.2,1.6,.4,1) forwards}
+  @keyframes pop{to{opacity:1;transform:none}}
+  .card:hover{transform:translateY(-6px) rotate(1deg);transition:transform .15s}
+  .card img{width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:14px;background:#eef2fb;cursor:zoom-in;display:block}
+  .rank{position:absolute;top:-12px;left:-10px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+    font-weight:700;font-size:20px;background:var(--blue);color:#fff;box-shadow:0 4px 0 #2d5fc4;border:3px solid #fff;z-index:2}
+  .rank.r1{background:var(--yellow);color:var(--ink);box-shadow:0 4px 0 #d9a800;width:54px;height:54px;font-size:24px}
+  .rank.r2{background:#cfd8e6;color:var(--ink);box-shadow:0 4px 0 #9aa7c2}
+  .rank.r3{background:#f0a868;color:var(--ink);box-shadow:0 4px 0 #c27632}
+  .cname{font-weight:600;font-size:18px;margin-top:10px;line-height:1.15}
+  .meta{color:var(--muted);font-size:14px}
+  .price{display:inline-block;margin-top:8px;background:#e7fbef;color:#146b3a;font-weight:700;font-size:24px;border-radius:999px;padding:4px 14px}
+  .variant{font-size:13px;color:var(--muted);margin-left:6px}
+  a.tcg{display:inline-block;margin-top:10px;font-size:14px;font-weight:600;color:var(--blue);text-decoration:none}
+  a.tcg:hover{text-decoration:underline}
+
+  .big{position:fixed;inset:0;background:rgba(34,49,79,.8);display:none;place-items:center;z-index:20;cursor:zoom-out}
+  .big img{max-height:90vh;max-width:90vw;border-radius:20px;animation:pop .3s forwards;opacity:0;transform:scale(.7)}
+  dialog{border:none;border-radius:28px;padding:24px;max-width:440px;font-family:inherit;color:var(--ink);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  dialog::backdrop{background:rgba(34,49,79,.5)}
+  dialog h3{margin-top:0}
+</style>
+</head>
+<body>
+<div class="bubbles" id="bubbles"></div>
+
+<header>
+  <h1>✨ Card Pack Machine ✨</h1>
+  <p>Tap a pack to see its 15 most valuable cards!</p>
+  <div class="toolbar">
+    <input class="pill" type="search" id="search" placeholder="🔍 Find a set… like 151 or Prismatic">
+    <span class="pill" id="updated" style="font-size:15px">💲 TCGplayer prices</span>
+  </div>
+</header>
+
+<main id="app"><div class="status"><span class="spin">🎴</span><br>Filling the machine…</div></main>
+<div class="big" id="big"><img alt=""></div>
+
+<!-- data.js is made by sync.py ("Update Prices"). It's fine if it's missing: the page shows a preview. -->
+<script src="data.js"></script>
+<script>
+{
+const TOP_N = 15;
+const app = document.getElementById('app');
+const data = window.PACK_DATA;
+const demo = !data || !data.sets || !data.sets.length;
+let allSets = [];
+let currentSet = null;
+
+// background bubbles
+const bub = document.getElementById('bubbles');
+for (let i = 0; i < 18; i++){
+  const s = document.createElement('span');
+  const size = 20 + Math.random()*70;
+  Object.assign(s.style, { width:size+'px', height:size+'px', left:Math.random()*100+'%',
+    animationDuration:(14+Math.random()*18)+'s', animationDelay:(-Math.random()*30)+'s' });
+  bub.appendChild(s);
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '$' + Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const todayStr = (() => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+
+const PALETTE = [['#ff7eb3','#ff4f7a'],['#5ec8ff','#3a6dff'],['#7cf0b0','#1fb37a'],['#ffd36e','#ff8a3d'],
+  ['#c49bff','#7a4dff'],['#ff9f7e','#ff5c5c'],['#6ef0e6','#2b9cd8'],['#f7a6ff','#c03bd8']];
+function colorsFor(id){ let h=0; for (const ch of String(id)) h = (h*31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+
+// ---------- sample data (used only when data.js hasn't been made yet) ----------
+const DEMO = [['Delta Reign','2026-11-06'],['Prismatic Evolutions','2025-01-17'],['Surging Sparks','2024-11-08'],
+  ['151','2023-09-22'],['Paldean Fates','2024-01-26'],['Obsidian Flames','2023-08-11'],['Evolving Skies','2021-08-27'],
+  ['Lost Origin','2022-09-09'],['Brilliant Stars','2022-02-25'],['Hidden Fates','2019-08-23']];
+const DEMO_NAMES = ['Umbreon ex','Pikachu ex','Charizard ex','Mew ex','Sylveon ex','Rayquaza VMAX','Gengar','Eevee',
+  'Espeon ex','Mewtwo','Gardevoir ex','Lugia V','Snorlax','Dragonite','Jolteon ex','Vaporeon'];
+function demoSets(){
+  return DEMO.map(([name,date],i) => {
+    let seed = i*97+13; const rnd = () => (seed = (seed*9301+49297)%233280)/233280;
+    return { id:'demo'+i, name, date, code:'', cardCount:200,
+      pack:{ name:name+' Booster Pack', img:'', url:'', price:null },
+      cards: DEMO_NAMES.map((n,j) => ({ name:n, number:String(100+j), rarity:['Special Illustration Rare','Hyper Rare','Ultra Rare'][j%3],
+        price:Math.round((600/(j+1.2))*(0.6+rnd())*100)/100, variant:'Holofoil', img:'', url:'' })) };
+  });
+}
+
+// ---------- machines ----------
+function renderMachines(){
+  currentSet = null;
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  const sets = allSets.filter(s => !q || (s.name+' '+s.code+' '+s.date.slice(0,4)).toLowerCase().includes(q));
+  if (!sets.length){ app.innerHTML = notes() + '<div class="status">🤔 No packs match that. Try another word!</div>'; return; }
+  const groups = [];
+  for (const s of sets){
+    const year = s.date.slice(0,4) || 'Other';
+    let g = groups.find(x => x.year === year);
+    if (!g) groups.push(g = { year, sets:[] });
+    g.sets.push(s);
+  }
+  const released = allSets.filter(s => s.date <= todayStr).slice(0,3).map(s => s.id);
+  const rows = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  app.innerHTML = notes() + groups.map((g, gi) => `
+    <section class="machine">
+      <div class="machine-top">
+        <div class="marquee">${esc(g.year)} packs</div>
+        <div class="lights"><i></i><i></i><i></i></div>
+      </div>
+      <div class="machine-body">
+        <div class="glass">
+          <div class="shelf">
+            ${g.sets.map((s, i) => {
+              const [c1,c2] = colorsFor(s.id);
+              const badge = s.date > todayStr ? '<div class="burst soon">SOON</div>' : released.includes(s.id) ? '<div class="burst">NEW</div>' : '';
+              const cssPack = `<div class="pack" style="--c1:${c1};--c2:${c2}"><div class="shine"></div><div class="logo-text">${esc(s.name)}</div>${s.pack.img ? '' : badge}</div>`;
+              return `
+              <button class="spot" data-id="${esc(s.id)}" title="${esc(s.name)}">
+                ${s.pack.img ? `<div class="realwrap"><img class="real" loading="lazy" src="${esc(s.pack.img)}" alt="${esc(s.pack.name)}" data-fallback="1"><template>${cssPack}</template>${badge}</div>` : ''}
+                ${s.pack.img ? '' : cssPack}
+                <div class="coil"></div>
+                <div class="tag"><em>${rows[gi % 26]}${i+1}</em>${esc(s.name)}</div>
+                ${s.pack.price ? `<div class="packprice">Pack ${money(s.pack.price)}</div>` : ''}
+              </button>`; }).join('')}
+          </div>
+        </div>
+        <div class="side">
+          <div class="coin">INSERT<br>COIN</div>
+          <div class="slot"></div>
+          <div class="btns"><b>A</b><b>B</b><b>C</b><b>1</b><b>2</b><b>3</b></div>
+        </div>
+      </div>
+      <div class="tray"></div>
+    </section>`).join('');
+  hookFallbacks();
+}
+
+// if a pack photo can't load, swap in a drawn pack
+function hookFallbacks(){
+  app.querySelectorAll('img[data-fallback]').forEach(img => {
+    const swap = () => { const t = img.parentElement.querySelector('template'); if (t) img.replaceWith(t.content.cloneNode(true)); };
+    if (img.complete && img.naturalWidth === 0) swap(); else img.addEventListener('error', swap, { once:true });
+  });
+}
+
+// ---------- one set ----------
+function renderSet(set){
+  currentSet = set;
+  location.hash = 's' + set.id;
+  window.scrollTo({ top:0, behavior:'smooth' });
+  const top = set.cards.slice(0, TOP_N);
+  const total = top.reduce((s,x) => s + x.price, 0);
+  const [c1,c2] = colorsFor(set.id);
+  const medal = i => i===0 ? '👑' : i+1;
+  app.innerHTML = notes() + `
+    <div class="top-bar"><button class="pill" id="back">⬅️ Back to machine</button></div>
+    <div class="hero">
+      ${set.pack.img ? `<img class="packimg" src="${esc(set.pack.img)}" alt="${esc(set.pack.name)}" onerror="this.remove()">` : ''}
+      <div>
+        <h2>${esc(set.name)}</h2>
+        <div class="sub">${esc(set.date)}${set.code ? ' · '+esc(set.code) : ''} · ${esc(set.cardCount)} cards</div>
+        ${set.pack.price ? `<div class="sub">One pack costs about <b>${money(set.pack.price)}</b>${set.pack.url ? ` · <a class="tcg" style="margin:0" href="${esc(set.pack.url)}" target="_blank" rel="noopener">see pack ➜</a>` : ''}</div>` : ''}
+      </div>
+      <div class="total"><small>Top ${top.length} together</small><b>${money(total)}</b></div>
+    </div>
+    ${top.length ? `<div class="cards">${top.map((c,i) => `
+      <div class="card" style="animation-delay:${i*0.06}s">
+        <div class="rank ${i<3 ? 'r'+(i+1) : ''}">${medal(i)}</div>
+        ${c.img ? `<img loading="lazy" src="${esc(c.img)}" alt="${esc(c.name)}">`
+                : `<div class="ph" style="--c1:${c1};--c2:${c2}">${esc(c.name)}</div>`}
+        <div class="cname">${esc(c.name)}</div>
+        <div class="meta">#${esc(c.number)}${c.rarity ? ' · '+esc(c.rarity) : ''}</div>
+        <div><span class="price">${money(c.price)}</span><span class="variant">${esc(c.variant)}</span></div>
+        ${c.url ? `<a class="tcg" href="${esc(c.url)}" target="_blank" rel="noopener">See it on TCGplayer ➜</a>` : ''}
+      </div>`).join('')}</div>`
+    : '<div class="status">🫙 No prices for this pack yet. Check back soon!</div>'}`;
+  document.getElementById('back').onclick = goHome;
+}
+
+function notes(){
+  if (!demo) return '';
+  return `<div class="setup">
+    <h2>👀 This is a preview</h2>
+    <p>Prices are made up and there are no pictures yet. Real pack photos, cards and TCGplayer prices show up here after the first daily update runs.</p>
+  </div>`;
+}
+
+function goHome(){
+  history.replaceState(null, '', location.pathname);
+  renderMachines();
+}
+
+// ---------- events ----------
+app.addEventListener('click', e => {
+  const spot = e.target.closest('.spot');
+  if (spot){
+    const set = allSets.find(s => String(s.id) === spot.dataset.id);
+    spot.classList.add('dropping');
+    setTimeout(() => renderSet(set), 500);
+    return;
+  }
+  const img = e.target.closest('.card img');
+  if (img){
+    const big = document.getElementById('big');
+    const bi = big.querySelector('img');
+    bi.style.animation = 'none'; bi.offsetHeight; bi.style.animation = '';
+    bi.src = img.src;
+    big.style.display = 'grid';
+  }
+});
+document.getElementById('big').onclick = e => e.currentTarget.style.display = 'none';
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('big').style.display = 'none'; });
+document.getElementById('search').addEventListener('input', () => { if (currentSet) history.replaceState(null,'',location.pathname); renderMachines(); });
+
+// ---------- start ----------
+allSets = demo ? demoSets() : data.sets;
+document.getElementById('updated').textContent = demo ? '💲 Sample prices' : '💲 Prices from ' + (data.saved || '').slice(0,10);
+const h = location.hash.match(/^#s(.+)$/);
+const start = h && allSets.find(s => String(s.id) === h[1]);
+start ? renderSet(start) : renderMachines();
+}
+</script>
+</body>
+</html>
